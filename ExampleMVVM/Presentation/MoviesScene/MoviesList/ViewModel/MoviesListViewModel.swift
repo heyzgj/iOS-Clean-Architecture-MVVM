@@ -13,6 +13,11 @@ enum MoviesListViewModelLoading {
     case nextPage
 }
 
+enum MoviesListViewModelFilter: Equatable {
+    case all
+    case favorites
+}
+
 protocol MoviesListViewModelInput {
     func viewDidLoad()
     func didLoadNextPage()
@@ -21,6 +26,8 @@ protocol MoviesListViewModelInput {
     func showQueriesSuggestions()
     func closeQueriesSuggestions()
     func didSelectItem(at index: Int)
+    func didSelectFilter(_ filter: MoviesListViewModelFilter)
+    func didToggleFavorite(at index: Int)
 }
 
 protocol MoviesListViewModelOutput {
@@ -28,12 +35,15 @@ protocol MoviesListViewModelOutput {
     var loading: Observable<MoviesListViewModelLoading?> { get }
     var query: Observable<String> { get }
     var error: Observable<String> { get }
+    var filter: Observable<MoviesListViewModelFilter> { get }
     var isEmpty: Bool { get }
     var screenTitle: String { get }
     var errorTitle: String { get }
     var searchBarPlaceholder: String { get }
     var emptySearchTitle: String { get }
     var emptySearchSubtitle: String { get }
+    var emptyFavoritesTitle: String { get }
+    var emptyFavoritesSubtitle: String { get }
     var noResultsTitle: String { get }
     func noResultsSubtitle(forQuery query: String) -> String
 }
@@ -44,6 +54,7 @@ final class DefaultMoviesListViewModel: MoviesListViewModel {
 
     private let searchMoviesUseCase: SearchMoviesUseCase
     private let actions: MoviesListViewModelActions?
+    private let favoritesStorage: FavoritesStorage
 
     var currentPage: Int = 0
     var totalPageCount: Int = 1
@@ -51,6 +62,7 @@ final class DefaultMoviesListViewModel: MoviesListViewModel {
     var nextPage: Int { hasMorePages ? currentPage + 1 : currentPage }
 
     private var pages: [MoviesPage] = []
+    private var favoriteMovies: [Movie] = []
     private var moviesLoadTask: Cancellable? { willSet { moviesLoadTask?.cancel() } }
     private let mainQueue: DispatchQueueType
 
@@ -64,12 +76,15 @@ final class DefaultMoviesListViewModel: MoviesListViewModel {
     let loading: Observable<MoviesListViewModelLoading?> = Observable(.none)
     let query: Observable<String> = Observable("")
     let error: Observable<String> = Observable("")
+    let filter: Observable<MoviesListViewModelFilter> = Observable(.all)
     var isEmpty: Bool { return items.value.isEmpty }
     let screenTitle = NSLocalizedString("Movies", comment: "")
     let errorTitle = NSLocalizedString("Error", comment: "")
     let searchBarPlaceholder = NSLocalizedString("Search Movies", comment: "")
     let emptySearchTitle = NSLocalizedString("Search Movies", comment: "")
     let emptySearchSubtitle = NSLocalizedString("Type a title above, then tap Search or press Enter on the keyboard.", comment: "")
+    let emptyFavoritesTitle = NSLocalizedString("No Favorites Yet", comment: "")
+    let emptyFavoritesSubtitle = NSLocalizedString("Tap the heart on a movie to save it here.", comment: "")
     let noResultsTitle = NSLocalizedString("No Results", comment: "")
 
     func noResultsSubtitle(forQuery query: String) -> String {
@@ -82,14 +97,38 @@ final class DefaultMoviesListViewModel: MoviesListViewModel {
     init(
         searchMoviesUseCase: SearchMoviesUseCase,
         actions: MoviesListViewModelActions? = nil,
+        favoritesStorage: FavoritesStorage = UserDefaultsFavoritesStorage(),
         mainQueue: DispatchQueueType = DispatchQueue.main
     ) {
         self.searchMoviesUseCase = searchMoviesUseCase
         self.actions = actions
+        self.favoritesStorage = favoritesStorage
         self.mainQueue = mainQueue
+        self.favoriteMovies = favoritesStorage.fetchFavorites()
     }
 
     // MARK: - Private
+
+    private var displayedMovies: [Movie] {
+        switch filter.value {
+        case .all: return pages.movies
+        case .favorites: return favoriteMovies
+        }
+    }
+
+    private func reloadItems() {
+        let favoriteIDs = Set(favoriteMovies.map { $0.id })
+        switch filter.value {
+        case .all:
+            items.value = pages.movies.map { movie in
+                MoviesListItemViewModel(movie: movie, isFavorite: favoriteIDs.contains(movie.id))
+            }
+        case .favorites:
+            items.value = favoriteMovies.map { movie in
+                MoviesListItemViewModel(movie: movie, isFavorite: true)
+            }
+        }
+    }
 
     private func appendPage(_ moviesPage: MoviesPage) {
         currentPage = moviesPage.page
@@ -99,7 +138,7 @@ final class DefaultMoviesListViewModel: MoviesListViewModel {
             .filter { $0.page != moviesPage.page }
             + [moviesPage]
 
-        items.value = pages.movies.map(MoviesListItemViewModel.init)
+        reloadItems()
     }
 
     private func resetPages() {
@@ -159,13 +198,16 @@ extension DefaultMoviesListViewModel {
     func viewDidLoad() { }
 
     func didLoadNextPage() {
-        guard hasMorePages, loading.value == .none else { return }
+        guard filter.value == .all, hasMorePages, loading.value == .none else { return }
         load(movieQuery: .init(query: query.value),
              loading: .nextPage)
     }
 
     func didSearch(query: String) {
         guard !query.isEmpty else { return }
+        if filter.value != .all {
+            filter.value = .all
+        }
         update(movieQuery: MovieQuery(query: query))
     }
 
@@ -184,7 +226,29 @@ extension DefaultMoviesListViewModel {
     }
 
     func didSelectItem(at index: Int) {
-        actions?.showMovieDetails(pages.movies[index])
+        let movies = displayedMovies
+        guard movies.indices.contains(index) else { return }
+        actions?.showMovieDetails(movies[index])
+    }
+
+    func didSelectFilter(_ filter: MoviesListViewModelFilter) {
+        guard self.filter.value != filter else { return }
+        self.filter.value = filter
+        reloadItems()
+    }
+
+    func didToggleFavorite(at index: Int) {
+        let movies = displayedMovies
+        guard movies.indices.contains(index) else { return }
+        let movie = movies[index]
+        if favoriteMovies.contains(where: { $0.id == movie.id }) {
+            favoriteMovies.removeAll { $0.id == movie.id }
+            favoritesStorage.removeFavorite(withId: movie.id)
+        } else {
+            favoriteMovies.insert(movie, at: 0)
+            favoritesStorage.addFavorite(movie)
+        }
+        reloadItems()
     }
 }
 

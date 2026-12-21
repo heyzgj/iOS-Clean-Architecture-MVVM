@@ -1,0 +1,22 @@
+project:
+    id: 4e9cbe12-f32c-425a-a775-2f3cc3bdd132
+session:
+    idle_timeout_seconds: 1800
+build:
+    framework: ios
+    profiles:
+        preview:
+            ios:
+                app_id: c1339fdd-da02-4154-8ca7-21909c856cef
+                build_commands:
+                    - xcodebuild -project 'ExampleMVVM.xcodeproj' -scheme 'ExampleMVVM' -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build
+                output_path: build/Build/Products/Debug-iphonesimulator/*.app
+pr_review:
+    enabled: true
+    build:
+        kind: revyl
+        profile: preview
+    proof_of_changes:
+        enabled: true
+        harness:
+            kind: revyl

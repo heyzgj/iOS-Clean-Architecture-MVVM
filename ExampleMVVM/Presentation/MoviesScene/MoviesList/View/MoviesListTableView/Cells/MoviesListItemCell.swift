@@ -10,10 +10,25 @@ final class MoviesListItemCell: UITableViewCell {
     @IBOutlet private var overviewLabel: UILabel!
     @IBOutlet private var posterImageView: UIImageView!
 
+    var onToggleFavorite: (() -> Void)?
+
     private var viewModel: MoviesListItemViewModel!
     private var posterImagesRepository: PosterImagesRepository?
     private var imageLoadTask: Cancellable? { willSet { imageLoadTask?.cancel() } }
     private let mainQueue: DispatchQueueType = DispatchQueue.main
+
+    private lazy var favoriteButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+        button.accessibilityIdentifier = AccessibilityIdentifier.favoriteButton
+        button.addTarget(self, action: #selector(favoriteButtonTapped), for: .touchUpInside)
+        return button
+    }()
+
+    override func awakeFromNib() {
+        super.awakeFromNib()
+        accessoryView = favoriteButton
+    }
 
     func fill(
         with viewModel: MoviesListItemViewModel,
@@ -25,7 +40,22 @@ final class MoviesListItemCell: UITableViewCell {
         titleLabel.text = viewModel.title
         dateLabel.text = viewModel.releaseDate
         overviewLabel.text = viewModel.overview
+        updateFavoriteButton(isFavorite: viewModel.isFavorite)
         updatePosterImage(width: Int(posterImageView.imageSizeAfterAspectFit.scaledSize.width))
+    }
+
+    private func updateFavoriteButton(isFavorite: Bool) {
+        let configuration = UIImage.SymbolConfiguration(pointSize: 22, weight: .regular)
+        let imageName = isFavorite ? "heart.fill" : "heart"
+        favoriteButton.setImage(UIImage(systemName: imageName, withConfiguration: configuration), for: .normal)
+        favoriteButton.tintColor = isFavorite ? .systemRed : .secondaryLabel
+        favoriteButton.accessibilityLabel = isFavorite
+            ? NSLocalizedString("Remove from Favorites", comment: "")
+            : NSLocalizedString("Add to Favorites", comment: "")
+    }
+
+    @objc private func favoriteButtonTapped() {
+        onToggleFavorite?()
     }
 
     private func updatePosterImage(width: Int) {
