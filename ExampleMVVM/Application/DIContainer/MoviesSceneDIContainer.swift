@@ -13,6 +13,7 @@ final class MoviesSceneDIContainer: MoviesSearchFlowCoordinatorDependencies {
     // MARK: - Persistent Storage
     lazy var moviesQueriesStorage: MoviesQueriesStorage = CoreDataMoviesQueriesStorage(maxStorageLimit: 10)
     lazy var moviesResponseCache: MoviesResponseStorage = CoreDataMoviesResponseStorage()
+    lazy var favoritesStorage: FavoritesStorage = UserDefaultsFavoritesStorage()
 
     init(dependencies: Dependencies) {
         self.dependencies = dependencies        
@@ -66,7 +67,8 @@ final class MoviesSceneDIContainer: MoviesSearchFlowCoordinatorDependencies {
     func makeMoviesListViewModel(actions: MoviesListViewModelActions) -> MoviesListViewModel {
         DefaultMoviesListViewModel(
             searchMoviesUseCase: makeSearchMoviesUseCase(),
-            actions: actions
+            actions: actions,
+            favoritesStorage: favoritesStorage
         )
     }
     

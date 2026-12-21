@@ -56,6 +56,9 @@ extension MoviesListTableViewController {
 
         cell.fill(with: viewModel.items.value[indexPath.row],
                   posterImagesRepository: posterImagesRepository)
+        cell.onToggleFavorite = { [weak self] in
+            self?.viewModel.didToggleFavorite(at: indexPath.row)
+        }
 
         if indexPath.row == viewModel.items.value.count - 1 {
             viewModel.didLoadNextPage()
